@@ -25,7 +25,7 @@ $ make -j$(nproc)
 ```
 
 #### Yocto
-For Yocto builds, ensure the nlohmann/json and inja libraries are added as recipe dependencies.
+For Yocto builds, ensure the nlohmann/json, and inja libraries are added as recipe dependencies.
 
 ## Run
 
@@ -47,12 +47,18 @@ Example:
 $ ./MemCapture --platform AMLOGIC --duration 30 --groups ./groups.json --output-dir /tmp/memcapture_results/
 ```
 
+When run with effective UID 0, `--groups` is restricted to `/etc/groups.json`. That file must be a root-owned regular file
+that is not group- or world-writable; symlinks are rejected. Groups files are limited to 1 MiB. Non-root runs may use
+another readable regular file.
+
 Averages are calculated over the specified duration.
 
 ### Process Grouping
 
 To ease analysis, MemCapture supports grouping processes into categories. This is done by providing MemCapture with a
 JSON file containing the groups and regexes defining which process(es) should belong to that group.
+Patterns use the default ECMAScript syntax of `std::regex`. Matching uses `std::regex_search`,
+and the first matching group is selected. Invalid regex syntax causes group loading to fail.
 
 For example if the provided JSON file contained the below:
 
@@ -84,6 +90,9 @@ This report can be opened in any web browser and contains a summary view of all 
 
 If the `-j` argument is provided to MemCapture, then an additional `results.json` file will be created. This contains the
 raw data from MemCapture and is designed for importing into a backend system for analysis/reporting.
+
+GPU process reporting retains at most 256 process records per capture. GPU process names and command lines are limited to
+4096 bytes each; additional processes are omitted when the record limit is reached.
 
 ### Notes
 

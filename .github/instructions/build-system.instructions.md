@@ -107,7 +107,7 @@ Keep `vcpkg.json` minimal — only declare direct dependencies:
   "version-string": "2.0.1",
   "dependencies": [
     "nlohmann-json",
-    "inja"
+    "inja",
   ]
 }
 ```
@@ -127,7 +127,7 @@ cmake --build . --parallel $(nproc)
 ```
 
 ### Yocto / Cross-Compilation Build
-- Add `nlohmann-json` and `inja` as recipe dependencies in the Yocto layer
+- Add `nlohmann-json`, `inja` as recipe dependencies in the Yocto layer
 - Do NOT use the vcpkg toolchain file for Yocto builds
 - Use the Yocto SDK sysroot; CMake will find packages via `PKG_CONFIG_PATH`
 
