@@ -23,11 +23,11 @@
 #include <fstream>
 #include <sys/stat.h>
 
-Process::Process(pid_t pid) : mPid(pid), mDead(false)
+Process::Process(pid_t pid, std::string::size_type maxStoredStringLength) : mPid(pid), mDead(false)
 {
     // Get and cache details about the process
-    mName = getName();
-    mCmdline = getCmdline();
+    mName = getName(maxStoredStringLength);
+    mCmdline = getCmdline(maxStoredStringLength);
     mPpid = getParentPid();
 
     mContainer = getContainer();
@@ -203,7 +203,7 @@ pid_t Process::getParentPid() const
  *
  * @return Process name (empty string if failed to get name - e.g. if process was very short-lived and died)
  */
-std::string Process::getName() const
+std::string Process::getName(std::string::size_type maxLength) const
 {
     char procPath[PATH_MAX];
     sprintf(procPath, "/proc/%u/cmdline", mPid);
@@ -215,10 +215,15 @@ std::string Process::getName() const
     }
 
     std::string name;
-    name.assign((std::istreambuf_iterator<char>(cmdFile)),
-                (std::istreambuf_iterator<char>()));
+    char character;
+    while (name.size() < maxLength && cmdFile.get(character) && character != '\0') {
+        name.push_back(character);
+    }
 
-    name.erase(std::find(name.begin(), name.end(), '\0'), name.end());
+    // Ensure string ends at UTF-8 character boundary
+    if (maxLength != std::string::npos) {
+        resizeToUtf8Boundary(name, maxLength);
+    }
 
     return name;
 }
@@ -228,7 +233,7 @@ std::string Process::getName() const
  *
  * @return Process cmdline (empty string if failed - e.g. if process was very short-lived and died)
  */
-std::string Process::getCmdline() const
+std::string Process::getCmdline(std::string::size_type maxLength) const
 {
     char procPath[PATH_MAX];
     sprintf(procPath, "/proc/%u/cmdline", mPid);
@@ -240,8 +245,16 @@ std::string Process::getCmdline() const
     }
 
     std::string cmdline;
-    cmdline.assign((std::istreambuf_iterator<char>(cmdFile)),
-                   (std::istreambuf_iterator<char>()));
+    if (maxLength == std::string::npos) {
+        cmdline.assign((std::istreambuf_iterator<char>(cmdFile)),
+                       (std::istreambuf_iterator<char>()));
+    } else {
+        cmdline.resize(maxLength);
+        cmdFile.read(cmdline.data(), static_cast<std::streamsize>(cmdline.size()));
+        cmdline.resize(static_cast<std::string::size_type>(cmdFile.gcount()));
+	// Ensure string ends at UTF-8 character boundary
+        resizeToUtf8Boundary(cmdline, maxLength);
+    }
 
     if (cmdline.empty()) {
         return cmdline;
@@ -345,29 +358,26 @@ std::string Process::GetCgroupPathByCgroupControllerAndPid(const std::string &cg
     char cgroupFilePath[PATH_MAX];
     snprintf(cgroupFilePath, sizeof(cgroupFilePath), "/proc/%d/cgroup", pid);
 
-    std::string cgrp_path;
-
     std::ifstream cgrp_strm(cgroupFilePath);
     if (cgrp_strm) {
-        std::string cgrp_line;
-        int hierarchy_id;
-        char cgroup_path[128];
-
-        std::string sscanf_format = std::string("%d:") + cgroup_controller + ":/%s";
-
-        // Doesn't feel very efficient (need to memset cgroup_path each time round the loop) but the alternatives are std::string.find (clunky) or std::regex (inefficient).
-        // Besides, the gpu group always appears to be the first line.
-        while (std::getline(cgrp_strm, cgrp_line)) {
-            memset(cgroup_path, 0, sizeof(cgroup_path));
-            if (sscanf(cgrp_line.c_str(), sscanf_format.c_str(), &hierarchy_id, cgroup_path) == 2) {
-                cgrp_path = cgroup_path;
-                break;
-            }
-        }
+        return parseCgroupPath(cgrp_strm, cgroup_controller);
     } else {
         // Expected, process might have died in the meantime
         LOG_DEBUG("Could not open process cgroup file '%s'", cgroupFilePath);
     }
 
-    return cgrp_path;
+    return {};
+}
+
+std::string Process::parseCgroupPath(std::istream &stream, const std::string &controller)
+{
+    const std::string needle = ":" + controller + ":/";
+    std::string line;
+    while (std::getline(stream, line)) {
+        const auto pos = line.find(':');
+        if (pos != std::string::npos && line.compare(pos, needle.size(), needle) == 0) {
+            return line.substr(pos + needle.size());
+        }
+    }
+    return {};
 }

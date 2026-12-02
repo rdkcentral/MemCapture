@@ -19,8 +19,10 @@
 
 #pragma once
 
-#include <string_view>
+#include <algorithm>
+#include <utility>
 #include <regex>
+#include <string>
 #include <vector>
 
 /**
@@ -33,7 +35,7 @@ class Group
 {
 public:
     Group(std::string groupName, std::vector<std::regex> toMatch) : mGroupName(std::move(groupName)),
-                                                                    mToMatch(std::move(toMatch))
+                 mToMatch(std::move(toMatch))
     {
     }
 
@@ -56,7 +58,7 @@ public:
         return std::any_of(mToMatch.begin(), mToMatch.end(), [&](const std::regex &toMatch)
         {
             return std::regex_search(name, toMatch);
-        });
+	});
     }
 
 
